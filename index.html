@@ -1926,10 +1926,25 @@
 // Planilla PÚBLICA: solo trae la pestaña del catálogo (vía IMPORTRANGE
 // desde la planilla privada de Riomar, que tiene costos y stock y NO
 // debe compartirse). Nunca poner acá el link de la planilla privada.
+// Planilla PÚBLICA: de acá salen solo las fotos (pestaña "Fotos", o la
+// columna "Foto" de la primera pestaña mientras no exista) y las recetas.
 const SHEET_CONFIG = {
   sheetId: "1pkTW_knm6AKCQ4riWvX1elEnKEzK0L6PfI-VyVn8kYQ",
   gid: "0"
 };
+
+// Artículos, precios de lista, categorías y stock: del sistema Riomar
+// Gestión (solo datos públicos; ver modulos/articulos/rutas-catalogo.js
+// en ese repositorio).
+const SISTEMA_CONFIG = {
+  url: "https://riomar-gestion.onrender.com/catalogo/productos.json",
+  esperaMs: 20000
+};
+
+// Productos que pueden mostrar sus nutrientes (antes era la columna
+// "Nutrición" de la planilla, marcada en estas categorías). Igual solo se
+// muestran si hay datos para ese pescado o marisco (nutrientesDe).
+const CATEGORIAS_CON_NUTRIENTES = ["Pescados", "Mariscos", "Rebozados"];
 
 const BUSINESS = {
   bajada: "Pescadería",
@@ -6743,7 +6758,7 @@ function setBanner(mode, detail){
     banner.classList.remove("is-loading");
     // Mostramos el motivo técnico en chiquito, útil para diagnosticar
     // si vuelve a pasar (se puede sacar una vez que quede resuelto).
-    banner.textContent = "No pudimos conectar con tu planilla ahora mismo — mostrando el último catálogo guardado" +
+    banner.textContent = "No pudimos traer los precios actualizados ahora mismo — probá de nuevo en un rato" +
       (detail ? " [" + detail + "]" : "");
   } else if(mode === "loading"){
     banner.hidden = false;
@@ -8491,8 +8506,78 @@ window.google = window.google || {};
 window.google.visualization = window.google.visualization || {};
 window.google.visualization.Query = window.google.visualization.Query || {};
 
-function fetchLiveCatalog(){
-  return fetchGvizSheet(SHEET_CONFIG.sheetId, SHEET_CONFIG.gid, parseSheetJson);
+async function fetchLiveCatalog(){
+  // Las fotos son un extra: si la planilla no responde, el catálogo sale igual.
+  const [datos, fotos] = await Promise.all([
+    leerSistema(),
+    fetchGvizSheet(SHEET_CONFIG.sheetId, SHEET_CONFIG.gid, parseFotosJson, "Fotos").catch(err => {
+      console.warn("No se pudieron leer las fotos:", err);
+      return {};
+    })
+  ]);
+  return armarDesdeSistema(datos, fotos);
+}
+
+async function leerSistema(){
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  const corte = ctrl ? setTimeout(()=> ctrl.abort(), SISTEMA_CONFIG.esperaMs) : null;
+  try{
+    const r = await fetch(SISTEMA_CONFIG.url, { signal: ctrl ? ctrl.signal : undefined, cache: "no-cache" });
+    if(!r.ok) throw new Error("el sistema respondió " + r.status);
+    const json = await r.json();
+    if(!json || !Array.isArray(json.productos)) throw new Error("respuesta inesperada del sistema");
+    return json;
+  } catch(err){
+    if(err && err.name === "AbortError") throw new Error("el sistema tardó demasiado en responder");
+    throw err;
+  } finally {
+    if(corte) clearTimeout(corte);
+  }
+}
+
+// Código → link de la foto (columnas "Cod." y "Foto" de la planilla pública).
+function parseFotosJson(json){
+  if(!json || json.status === "error") throw new Error("La planilla de fotos respondió con un error");
+  const cols = (json.table && json.table.cols) || [];
+  const rows = (json.table && json.table.rows) || [];
+  const codIdx = findColumn(cols, ["cod"]);
+  const fotoIdx = findColumn(cols, ["foto", "imagen"]);
+  const fotos = {};
+  if(codIdx === -1 || fotoIdx === -1) return fotos;
+  rows.forEach(r=>{
+    const cells = r.c || [];
+    const cod = cellText(cells[codIdx]).trim();
+    const foto = cellText(cells[fotoIdx]).trim();
+    if(cod && foto) fotos[cod] = foto;
+  });
+  return fotos;
+}
+
+// Arma las categorías como las espera renderCategories, en el orden que
+// tienen en el sistema (Artículos → Categorías).
+function armarDesdeSistema(datos, fotos){
+  const conNutri = CATEGORIAS_CON_NUTRIENTES.map(catKey);
+  const grouped = [];
+  const byName = {};
+  const categoria = nombre => {
+    if(!byName[nombre]){ byName[nombre] = { nombre, productos: [] }; grouped.push(byName[nombre]); }
+    return byName[nombre];
+  };
+  (datos.categorias || []).forEach(categoria);
+  datos.productos.forEach(p=>{
+    if(!p || !p.nombre) return;
+    const cod = String(p.codigo || "").trim();
+    const nombreCat = p.categoria || "Otros";
+    const precio = typeof p.precio === "number" && p.precio > 0 ? "$" + p.precio.toLocaleString("es-AR") : "Consultar";
+    categoria(nombreCat).productos.push({
+      cod, nombre: p.nombre, precio, foto: fotos[cod] || "",
+      nutri: conNutri.includes(catKey(nombreCat)), receta: false,
+      stock: p.hayStock !== false
+    });
+  });
+  const conProductos = grouped.filter(c => c.productos.length);
+  if(conProductos.length === 0) throw new Error("El sistema no devolvió productos");
+  return conProductos;
 }
 
 /* Lee una pestaña pública de Google Sheets (mismo mecanismo de abajo) y

@@ -24,6 +24,13 @@
 
 const CARPETA_FOTOS_ID = "1jXAQuDt56-rFb1hLNyg0xvfSXm9uydTP";
 
+// Planilla PÚBLICA del catálogo: el script escribe ahí la pestaña "Fotos"
+// (código → link) con TODAS las fotos de la carpeta. Desde diciembre 2026
+// el catálogo toma los productos del sistema Riomar Gestión y las fotos
+// de esta pestaña, así que un producto nuevo tiene foto apenas se sube
+// "código.jpg" a la carpeta, aunque no esté en esta planilla.
+const PLANILLA_PUBLICA_ID = "1pkTW_knm6AKCQ4riWvX1elEnKEzK0L6PfI-VyVn8kYQ";
+
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("Fotos catálogo")
@@ -80,6 +87,8 @@ function actualizarFotos() {
     }
   }
 
+  escribirPestanaFotos_(fotos);
+
   // Columna "Foto" completa de una sola vez (más rápido que celda por celda)
   const filas = Math.max(datos.length - 1, 0);
   if (!filas) return;
@@ -97,4 +106,21 @@ function actualizarFotos() {
 
   avisar_(ss, conFoto + " productos con foto (" + Object.keys(fotos).length + " fotos en la carpeta).",
           "Fotos actualizadas");
+}
+
+/* Pestaña "Fotos" de la planilla pública: Cod. | Foto, una fila por foto
+   de la carpeta, ordenada por código. Se reescribe entera cada vez. */
+function escribirPestanaFotos_(fotos) {
+  const publica = SpreadsheetApp.openById(PLANILLA_PUBLICA_ID);
+  const hoja = publica.getSheetByName("Fotos") || publica.insertSheet("Fotos");
+  const filas = Object.keys(fotos)
+    .sort(function (a, b) { return a.localeCompare(b, "es", { numeric: true }); })
+    .map(function (cod) { return [cod, fotos[cod]]; });
+  hoja.clearContents();
+  hoja.getRange(1, 1, 1, 2).setValues([["Cod.", "Foto"]]);
+  if (filas.length) {
+    // Texto plano: así "1001" no se convierte en número
+    hoja.getRange(2, 1, filas.length, 1).setNumberFormat("@");
+    hoja.getRange(2, 1, filas.length, 2).setValues(filas);
+  }
 }
