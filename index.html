@@ -1938,7 +1938,10 @@ const SHEET_CONFIG = {
 // en ese repositorio).
 const SISTEMA_CONFIG = {
   url: "https://riomar-gestion.onrender.com/catalogo/productos.json",
-  esperaMs: 20000
+  esperaMs: 20000,
+  // Adónde va cada pedido (además de WhatsApp): aparece en el facturador.
+  urlPedido: "https://riomar-gestion.onrender.com/catalogo/pedido",
+  esperaPedidoMs: 4000
 };
 
 // Productos que pueden mostrar sus nutrientes (antes era la columna
@@ -6063,8 +6066,9 @@ function getDeliveryMethod(){
   return checked ? checked.value : "envio";
 }
 
-function buildWhatsAppMessage(){
+function buildWhatsAppMessage(numeroPedido){
   const lines = ["¡Hola! Quiero hacer este pedido:", "", "Cód. / Cant. / Producto / Precio", ""];
+  if(numeroPedido) lines.splice(0, 1, "¡Hola! Quiero hacer este pedido (Pedido web Nº " + numeroPedido + "):");
   let total = 0;
   let hasConsultar = false;
   Object.values(cart).forEach(it=>{
@@ -6334,8 +6338,75 @@ cartSendBtn.addEventListener("click", (e)=>{
     e.preventDefault();
     return;
   }
-  refreshCartSendHref();
+  // El pedido va también al sistema del local (aparece en el facturador) y
+  // el número que devuelve va en el mensaje. Si el sistema no responde
+  // enseguida, el WhatsApp sale igual, sin número.
+  e.preventDefault();
+  enviarPedido();
 });
+
+/* ------ pedido al sistema + WhatsApp ------ */
+// El mismo pedido (mismos productos y datos) no se registra dos veces si
+// tocan el botón de nuevo: se reusa el número.
+let ultimoPedido = null; // { firma, numero }
+function datosDelPedido(){
+  const entrega = getDeliveryMethod() === "retiro" ? "retiro" : "envio";
+  return {
+    nombre: custNameInput.value.trim(),
+    entrega,
+    direccion: entrega === "envio" ? custAddressInput.value.trim() : "",
+    web: "", // campo trampa para robots: va siempre vacío
+    items: Object.values(cart)
+      .filter(it => it.cod && String(it.cod).trim())
+      .map(it => ({ codigo: String(it.cod).trim(), cantidad: it.qty }))
+  };
+}
+async function registrarPedido(datos){
+  const firma = JSON.stringify(datos);
+  if(ultimoPedido && ultimoPedido.firma === firma) return ultimoPedido.numero;
+  if(!datos.items.length) return null;
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  const corte = ctrl ? setTimeout(()=> ctrl.abort(), SISTEMA_CONFIG.esperaPedidoMs) : null;
+  try{
+    const r = await fetch(SISTEMA_CONFIG.urlPedido, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: firma, signal: ctrl ? ctrl.signal : undefined
+    });
+    const j = await r.json().catch(()=> ({}));
+    if(!r.ok || !j.numero){ console.warn("El pedido no se registró en el sistema:", j.error || r.status); return null; }
+    ultimoPedido = { firma, numero: j.numero };
+    return j.numero;
+  } catch(err){
+    console.warn("El pedido no se registró en el sistema:", err);
+    return null;
+  } finally {
+    if(corte) clearTimeout(corte);
+  }
+}
+let enviandoPedido = false;
+async function enviarPedido(){
+  if(enviandoPedido) return;
+  enviandoPedido = true;
+  // En la compu WhatsApp se abre en otra pestaña: se abre ya (si no, el
+  // navegador la bloquea por llegar después de esperar al sistema) y se
+  // completa cuando está el número. En el celular se va directo a la app.
+  const celular = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  const ventana = celular ? null : window.open("", "_blank");
+  const textoBoton = cartSendBtn.textContent;
+  cartSendBtn.textContent = "Enviando pedido…";
+  cartSendBtn.classList.add("is-disabled");
+  try{
+    const numero = await registrarPedido(datosDelPedido());
+    const url = BUSINESS.whatsapp + "?text=" + encodeURIComponent(buildWhatsAppMessage(numero));
+    cartSendBtn.href = url;
+    if(ventana && !ventana.closed){ ventana.opener = null; ventana.location.href = url; }
+    else window.location.href = url;
+  } finally {
+    cartSendBtn.textContent = textoBoton;
+    cartSendBtn.classList.remove("is-disabled");
+    enviandoPedido = false;
+  }
+}
 
 document.querySelectorAll('input[name="paymentMethod"]').forEach(input=>{
   input.addEventListener("change", ()=>{
