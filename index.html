@@ -5771,7 +5771,20 @@ document.getElementById("bizCiudad").textContent = BUSINESS.ciudad;
 document.getElementById("bizDir").href = BUSINESS.direccionMaps;
 document.getElementById("bizDir").setAttribute("aria-label", "Ver " + BUSINESS.direccion + " en Google Maps");
 document.getElementById("bizArea").textContent = BUSINESS.zona;
-document.getElementById("footUpdated").textContent = "Actualizado el " + BUSINESS.actualizado;
+// La fecha del pie se completa cuando termina de cargar el catálogo: si los
+// precios llegaron del sistema, se muestra el momento en que se leyeron; si no,
+// se aclara que es la lista guardada (la de BUSINESS.actualizado).
+function marcarActualizado(enVivo){
+  const el = document.getElementById("footUpdated");
+  if(enVivo){
+    const ahora = new Date();
+    const fecha = ahora.toLocaleDateString("es-AR", { day: "numeric", month: "long" });
+    const hora = ahora.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    el.textContent = "Precios actualizados al " + fecha + ", " + hora + " hs";
+  } else {
+    el.textContent = "Lista de precios guardada el " + BUSINESS.actualizado;
+  }
+}
 document.getElementById("footNote").textContent = BUSINESS.nota;
 
 /* ---------------- refs ---------------- */
@@ -8876,6 +8889,7 @@ async function loadLiveData(){
 
   if(!SHEET_CONFIG.sheetId){
     setBanner(null);
+    marcarActualizado(false);
     return;
   }
 
@@ -8889,6 +8903,7 @@ async function loadLiveData(){
       const grouped = await fetchLiveCatalog();
       renderCategories(grouped);
       setBanner(null);
+      marcarActualizado(true);
       return;
     } catch(err){
       const isLastAttempt = attempt === RETRY_DELAYS_MS.length;
@@ -8898,6 +8913,7 @@ async function loadLiveData(){
       }
       console.error("No se pudo leer la planilla de precios:", err);
       setBanner("error", err && err.message ? err.message : "error desconocido");
+      marcarActualizado(false);
     }
   }
 }
