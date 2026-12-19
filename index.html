@@ -965,6 +965,44 @@
   }
   .cat-card-sub{ display:block; font-weight:500; font-size:.72rem; color:var(--ink-soft); margin-top:2px; }
 
+  /* ---------- Club Riomar: consulta de puntos por celular ---------- */
+  .club-btn{
+    display:flex; align-items:center; gap:12px; width:100%; max-width:560px;
+    margin:14px auto 0; padding:12px 14px; cursor:pointer; text-align:left;
+    font:inherit; color:var(--ink); background:var(--accent-soft);
+    border:1px solid var(--accent); border-radius:14px;
+  }
+  .club-btn-icono{ flex:none; font-size:1.5rem; line-height:1; }
+  .club-btn-txt{ flex:1; font-weight:800; font-size:.95rem; }
+  .club-btn-txt small{ display:block; font-weight:500; font-size:.76rem; color:var(--ink-soft); margin-top:2px; }
+  .club-btn-flecha{ flex:none; color:var(--accent); font-size:1.2rem; }
+  .club-reglas{ margin:6px 0 14px; padding-left:18px; font-size:.84rem; color:var(--ink-soft); line-height:1.45; }
+  .club-reglas b{ color:var(--ink); }
+  .club-form{ display:flex; gap:8px; }
+  .club-form input{
+    flex:1; min-width:0; height:44px; padding:0 12px; font:inherit; font-size:1rem;
+    color:var(--ink); background:var(--surface-alt); border:1px solid var(--line); border-radius:10px;
+  }
+  .club-form input:focus{ outline:none; border-color:var(--accent); }
+  .club-form button{
+    flex:none; height:44px; padding:0 16px; border:0; border-radius:10px; cursor:pointer;
+    font:inherit; font-weight:800; background:var(--accent); color:var(--accent-ink);
+  }
+  .club-form button:disabled{ opacity:.6; cursor:default; }
+  .club-ayuda{ margin:6px 0 0; font-size:.76rem; color:var(--ink-faint); }
+  .club-res{ margin:14px 0 0; padding:14px; border-radius:12px; background:var(--surface-alt); }
+  .club-res[hidden]{ display:none; }
+  .club-saldo{ margin:0; font-size:.86rem; color:var(--ink-soft); }
+  .club-saldo b{ display:block; font-family:'Bebas Neue', sans-serif; font-weight:400; font-size:2.4rem; letter-spacing:.02em; color:var(--accent); line-height:1.1; }
+  .club-res p{ margin:6px 0 0; font-size:.86rem; line-height:1.4; }
+  .club-res p:first-child{ margin-top:0; }
+  .club-res .club-error{ color:#f0a3a3; }
+  .club-wa{
+    display:flex; align-items:center; justify-content:center; gap:8px; margin-top:14px;
+    padding:11px 14px; border-radius:10px; text-decoration:none; font-weight:800; font-size:.88rem;
+    color:var(--ink); border:1px solid var(--line); background:var(--surface-alt);
+  }
+
   /* ---------- recetas ---------- */
   .recetas-view{ padding:8px 20px 28px; }
   .rec-filtro{ display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0 0 14px; font-size:.86rem; color:var(--ink-soft); }
@@ -1733,6 +1771,11 @@
   <div class="cat-grid-wrap" id="modoHome">
     <div class="modo-titulo">¿Qué querés ver?</div>
     <div class="cat-grid" id="modoGrid"></div>
+    <button type="button" class="club-btn" id="clubBtn">
+      <span class="club-btn-icono" aria-hidden="true">⭐</span>
+      <span class="club-btn-txt">Club Riomar<small>Consultá tus puntos con tu celular</small></span>
+      <span class="club-btn-flecha" aria-hidden="true">›</span>
+    </button>
   </div>
 
   <div class="cat-strip-wrap" id="modoStripWrap" hidden>
@@ -1826,6 +1869,28 @@
       <div class="photo-viewer-acciones" id="photoViewerAcc" hidden></div>
     </figure>
     <button type="button" class="photo-viewer-close" aria-label="Cerrar">&times;</button>
+  </div>
+
+  <div class="nutri-overlay" id="clubOverlay" hidden role="dialog" aria-label="Club Riomar: tus puntos">
+    <div class="nutri-box">
+      <div class="nutri-head">
+        <h3>⭐ Club Riomar</h3>
+        <button type="button" class="nutri-close" id="clubClose" aria-label="Cerrar">&times;</button>
+      </div>
+      <ul class="club-reglas">
+        <li>Con cada compra <b>sumás puntos</b>, con cualquier medio de pago. Decí tu celular al pagar.</li>
+        <li>Contestando la <b>encuesta del ticket</b> sumás el doble.</li>
+        <li>Los puntos se usan como descuento en tu próxima compra y <b>vencen a los 60 días</b> de tu última compra (cada compra los renueva).</li>
+      </ul>
+      <form class="club-form" id="clubForm" novalidate>
+        <input type="tel" id="clubTel" inputmode="numeric" autocomplete="tel-national" maxlength="20"
+          placeholder="Tu celular, ej. 3624520597" aria-label="Tu número de celular">
+        <button type="submit" id="clubVer">Ver</button>
+      </form>
+      <p class="club-ayuda">Con la característica, sin 0 ni 15.</p>
+      <div class="club-res" id="clubRes" hidden aria-live="polite"></div>
+      <a class="club-wa" id="clubWa" target="_blank" rel="noopener">📲 Pedir mi link de puntos por WhatsApp</a>
+    </div>
   </div>
 
   <div class="nutri-overlay" id="nutriOverlay" hidden role="dialog" aria-label="Información nutricional">
@@ -1941,7 +2006,11 @@ const SISTEMA_CONFIG = {
   esperaMs: 20000,
   // Adónde va cada pedido (además de WhatsApp): aparece en el facturador.
   urlPedido: "https://riomar-gestion.onrender.com/catalogo/pedido",
-  esperaPedidoMs: 4000
+  esperaPedidoMs: 4000,
+  // Club Riomar: saldo y vencimiento por celular (sin nombre ni compras;
+  // ver modulos/club/rutas-publicas.js en ese repositorio).
+  urlClub: "https://riomar-gestion.onrender.com/club/consulta",
+  esperaClubMs: 10000
 };
 
 // Productos que pueden mostrar sus nutrientes (antes era la columna
@@ -8318,6 +8387,97 @@ function irANutrientes(){
   if(enHistorial) replaceNavState("modo", { modo: "nutrientes" }); else pushNavState("modo", { modo: "nutrientes" });
   renderModo();
 }
+
+/* ---------------- Club Riomar: consultar puntos ----------------
+   Muestra solo saldo y vencimiento. Usar los puntos pide un código de 4
+   números que llega al link personal o por WhatsApp desde el local, así
+   que saber el celular de otro no alcanza para gastar sus puntos. */
+const clubOverlay = document.getElementById("clubOverlay");
+const clubForm = document.getElementById("clubForm");
+const clubTel = document.getElementById("clubTel");
+const clubVer = document.getElementById("clubVer");
+const clubRes = document.getElementById("clubRes");
+document.getElementById("clubWa").href = BUSINESS.whatsapp + "?text=" +
+  encodeURIComponent("Hola! Quiero mi link de puntos del Club Riomar.");
+function abrirClub(){
+  clubRes.hidden = true;
+  clubOverlay.hidden = false;
+  requestAnimationFrame(()=> clubOverlay.classList.add("open"));
+  // en el celular, el teclado tapa la ventana si se enfoca sola
+  if(!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) clubTel.focus();
+}
+function cerrarClub(){
+  if(clubOverlay.hidden) return;
+  clubOverlay.classList.remove("open");
+  setTimeout(()=>{ clubOverlay.hidden = true; }, 200);
+}
+function fechaClub(iso){
+  const [a, m, d] = String(iso).split("-").map(Number);
+  const op = { weekday: "long", day: "numeric", month: "long" };
+  if(a !== new Date().getFullYear()) op.year = "numeric";
+  return new Date(a, m - 1, d).toLocaleDateString("es-AR", op);
+}
+function parrafoClub(texto, clase){
+  const p = document.createElement("p");
+  if(clase) p.className = clase;
+  p.textContent = texto;
+  return p;
+}
+function mostrarClub(nodos){
+  clubRes.innerHTML = "";
+  nodos.forEach(n => clubRes.appendChild(n));
+  clubRes.hidden = false;
+}
+clubForm.addEventListener("submit", async (e)=>{
+  e.preventDefault();
+  if(clubVer.disabled) return;
+  const tel = clubTel.value.replace(/\D/g, "");
+  if(tel.length < 10){
+    mostrarClub([parrafoClub("Escribí tu celular con la característica, sin 0 ni 15. Por ejemplo: 3624520597.", "club-error")]);
+    return;
+  }
+  clubVer.disabled = true;
+  clubVer.textContent = "…";
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  const corte = ctrl ? setTimeout(()=> ctrl.abort(), SISTEMA_CONFIG.esperaClubMs) : null;
+  try{
+    const r = await fetch(SISTEMA_CONFIG.urlClub, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ telefono: tel }), cache: "no-store",
+      signal: ctrl ? ctrl.signal : undefined
+    });
+    const j = await r.json().catch(()=> ({}));
+    if(!r.ok){
+      mostrarClub([parrafoClub(j.error || "No pudimos consultar tus puntos. Probá en un rato.", "club-error")]);
+    } else if(j.saldo > 0){
+      const saldo = document.createElement("p");
+      saldo.className = "club-saldo";
+      saldo.append("Tenés en puntos");
+      const b = document.createElement("b");
+      b.textContent = "$ " + Math.floor(j.saldo).toLocaleString("es-AR");
+      saldo.appendChild(b);
+      const nodos = [saldo];
+      if(j.vence_el) nodos.push(parrafoClub("Vencen el " + fechaClub(j.vence_el) + ", salvo que vuelvas a comprar antes."));
+      nodos.push(parrafoClub("Para usarlos, avisá al pagar: te pedimos un código de 4 números, que ves en tu link de puntos o te mandamos por WhatsApp."));
+      mostrarClub(nodos);
+    } else {
+      mostrarClub([
+        parrafoClub("Ese número no tiene puntos por ahora."),
+        parrafoClub("Para sumar, decí tu celular al pagar en el local o escaneá el QR que aparece en la pantalla de la caja.")
+      ]);
+    }
+  } catch(err){
+    mostrarClub([parrafoClub("No pudimos consultar tus puntos. Revisá tu conexión y probá de nuevo.", "club-error")]);
+  } finally {
+    if(corte) clearTimeout(corte);
+    clubVer.disabled = false;
+    clubVer.textContent = "Ver";
+  }
+});
+document.getElementById("clubBtn").addEventListener("click", abrirClub);
+document.getElementById("clubClose").addEventListener("click", cerrarClub);
+clubOverlay.addEventListener("click", (e)=>{ if(e.target === clubOverlay) cerrarClub(); });
+document.addEventListener("keydown", (e)=>{ if(e.key === "Escape") cerrarClub(); });
 
 const nutriOverlay = document.getElementById("nutriOverlay");
 const nutriBox = document.getElementById("nutriBox");
